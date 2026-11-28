@@ -722,6 +722,18 @@ footer .footer-wa {
   justify-content: center;
 }
 .sheet-overlay.active { display: flex; }
+.sheet-gallery #mFoto { cursor: zoom-in; }
+.foto-ampliada { position:fixed; inset:0; z-index:100010; display:none; align-items:center; justify-content:center; background:rgba(4,5,12,.96); padding:64px 56px; }
+.foto-ampliada.active { display:flex; }
+.foto-ampliada img { max-width:100%; max-height:100%; object-fit:contain; border-radius:8px; }
+.foto-ampliada button { position:absolute; color:white; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.25); border-radius:50%; width:44px; height:44px; cursor:pointer; font-size:22px; display:grid; place-items:center; }
+.foto-ampliada button:hover { background:rgba(168,85,247,.55); }
+.foto-ampliada button[hidden] { display:none; }
+.foto-ampliada-cerrar { top:max(15px, env(safe-area-inset-top)); right:16px; }
+.foto-ampliada-prev { left:10px; top:50%; transform:translateY(-50%); }
+.foto-ampliada-next { right:10px; top:50%; transform:translateY(-50%); }
+.foto-ampliada-contador { position:absolute; bottom:max(20px, env(safe-area-inset-bottom)); color:#eee; font-size:14px; }
+@media (max-width:600px) { .foto-ampliada { padding:65px 38px; } .foto-ampliada button { width:38px; height:38px; } }
 .sheet {
   background: #121422;
   width: 100%;
@@ -1338,7 +1350,7 @@ footer .footer-wa {
     <div class="sheet-content">
       <div class="sheet-gallery">
         <div class="no-photo-sheet" id="mNoPhoto" style="display:none;">Sin foto</div>
-        <img id="mFoto" src="" alt="">
+        <img id="mFoto" src="" alt="" role="button" tabindex="0" aria-label="Ampliar foto del producto">
         <div class="sheet-thumbs" id="mThumbs"></div>
       </div>
 
@@ -1371,6 +1383,14 @@ footer .footer-wa {
       </button>
     </div>
   </div>
+</div>
+
+<div class="foto-ampliada" id="fotoAmpliada" role="dialog" aria-modal="true" aria-label="Foto del producto ampliada" aria-hidden="true">
+  <button type="button" class="foto-ampliada-cerrar" id="fotoAmpliadaCerrar" aria-label="Cerrar foto ampliada">✕</button>
+  <button type="button" class="foto-ampliada-prev" id="fotoAmpliadaPrev" aria-label="Foto anterior">❮</button>
+  <img id="fotoAmpliadaImagen" alt="Foto del producto ampliada">
+  <button type="button" class="foto-ampliada-next" id="fotoAmpliadaNext" aria-label="Foto siguiente">❯</button>
+  <span class="foto-ampliada-contador" id="fotoAmpliadaContador"></span>
 </div>
 
 <!-- 9. MODAL DE OFERTAS -->
@@ -1644,8 +1664,51 @@ const mSpecs = document.getElementById('mSpecs');
 const mDesc = document.getElementById('mDesc');
 const mDescBox = document.getElementById('mDescBox');
 const mBtnWa = document.getElementById('mBtnWa');
+const fotoAmpliada = document.getElementById('fotoAmpliada');
+const fotoAmpliadaImagen = document.getElementById('fotoAmpliadaImagen');
+const fotoAmpliadaCerrar = document.getElementById('fotoAmpliadaCerrar');
+const fotoAmpliadaPrev = document.getElementById('fotoAmpliadaPrev');
+const fotoAmpliadaNext = document.getElementById('fotoAmpliadaNext');
+const fotoAmpliadaContador = document.getElementById('fotoAmpliadaContador');
+let fotosProductoActual = [];
+let fotoActual = 0;
+let inicioDeslizamiento = null;
+
+function mostrarFotoProducto(indice){
+  if(!fotosProductoActual.length) return;
+  fotoActual = (indice + fotosProductoActual.length) % fotosProductoActual.length;
+  const src = 'images/' + fotosProductoActual[fotoActual];
+  mFoto.src = src;
+  fotoAmpliadaImagen.src = src;
+  fotoAmpliadaImagen.alt = `Foto ${fotoActual + 1} de ${fotosProductoActual.length}: ${mTitulo.textContent}`;
+  fotoAmpliadaContador.textContent = fotosProductoActual.length > 1 ? `${fotoActual + 1} / ${fotosProductoActual.length}` : '';
+  fotoAmpliadaPrev.hidden = fotoAmpliadaNext.hidden = fotosProductoActual.length < 2;
+  mThumbs.querySelectorAll('img').forEach((thumb, i) => thumb.classList.toggle('active', i === fotoActual));
+}
+function abrirFotoAmpliada(){
+  if(!fotosProductoActual.length) return;
+  mostrarFotoProducto(fotoActual);
+  fotoAmpliada.classList.add('active');
+  fotoAmpliada.setAttribute('aria-hidden', 'false');
+  fotoAmpliadaCerrar.focus();
+}
+function cerrarFotoAmpliada(){
+  fotoAmpliada.classList.remove('active');
+  fotoAmpliada.setAttribute('aria-hidden', 'true');
+  mFoto.focus();
+}
+mFoto.addEventListener('click', abrirFotoAmpliada);
+mFoto.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); abrirFotoAmpliada(); } });
+fotoAmpliadaCerrar.addEventListener('click', cerrarFotoAmpliada);
+fotoAmpliadaPrev.addEventListener('click', () => mostrarFotoProducto(fotoActual - 1));
+fotoAmpliadaNext.addEventListener('click', () => mostrarFotoProducto(fotoActual + 1));
+fotoAmpliada.addEventListener('click', e => { if(e.target === fotoAmpliada) cerrarFotoAmpliada(); });
+fotoAmpliada.addEventListener('touchstart', e => { inicioDeslizamiento = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive:true });
+fotoAmpliada.addEventListener('touchend', e => { if(inicioDeslizamiento === null) return; const distancia = e.changedTouches[0].clientX - inicioDeslizamiento; if(Math.abs(distancia) > 50 && fotosProductoActual.length > 1) mostrarFotoProducto(fotoActual + (distancia < 0 ? 1 : -1)); inicioDeslizamiento = null; }, { passive:true });
 
 function openModal(p){
+  fotosProductoActual = Array.isArray(p.fotos) ? p.fotos.slice() : [];
+  fotoActual = 0;
   mThumbs.innerHTML = '';
   if(p.fotos && p.fotos.length){
     mFoto.style.display = 'block';
@@ -1659,9 +1722,7 @@ function openModal(p){
         t.alt = 'foto ' + (i + 1);
         if(i === 0) t.classList.add('active');
         t.onclick = function(){
-          mFoto.src = 'images/' + f;
-          mThumbs.querySelectorAll('img').forEach(x => x.classList.remove('active'));
-          t.classList.add('active');
+          mostrarFotoProducto(i);
         };
         mThumbs.appendChild(t);
       });
@@ -1728,7 +1789,13 @@ function cerrarModalDirecto(){
   document.body.style.overflow = '';
 }
 window.cerrarModalDirecto = cerrarModalDirecto;
-document.addEventListener('keydown', e => { if(e.key === 'Escape') cerrarModalDirecto(); });
+document.addEventListener('keydown', e => {
+  if(fotoAmpliada.classList.contains('active')) {
+    if(e.key === 'Escape') { e.preventDefault(); cerrarFotoAmpliada(); }
+    else if(e.key === 'ArrowLeft' && fotosProductoActual.length > 1) mostrarFotoProducto(fotoActual - 1);
+    else if(e.key === 'ArrowRight' && fotosProductoActual.length > 1) mostrarFotoProducto(fotoActual + 1);
+  } else if(e.key === 'Escape' && sheetOverlay.classList.contains('active')) cerrarModalDirecto();
+});
 
 /* ===== RENDERIZADO DE CARDS DE PRODUCTOS ===== */
 function render(productos){
